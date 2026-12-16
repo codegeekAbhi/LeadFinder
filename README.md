@@ -8,7 +8,7 @@ A free work-email research app with a GitHub Pages interface, a local Python res
 2. Open the repository **Settings → Pages**.
 3. Under **Build and deployment**, select **Deploy from a branch**.
 4. Choose **main** and **/docs**, then **Save**.
-5. Once GitHub finishes deployment, open `https://YOUR-USERNAME.github.io/LeadFinder/`.
+5. Once GitHub finishes deployment, open `https://codegeekAbhi.github.io/LeadFinder/`.
 
 For free GitHub Pages hosting, use a public repository. GitHub documents plan availability and setup at https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site . The distribution includes no personal contacts, tokens, Gmail records, or private database. Keep those out of your public repository.
 
