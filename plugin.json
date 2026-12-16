@@ -1,6 +1,6 @@
 {
   "name": "leadfinder",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Find evidence-supported work emails from LinkedIn profile URLs using the local LeadFinder engine.",
   "author": {
     "name": "LeadFinder"

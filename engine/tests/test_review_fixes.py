@@ -45,13 +45,14 @@ class ReviewFixTests(unittest.TestCase):
             with connect(path) as db:
                 self.assertEqual(current(db, profile, 'Acme')[0]['status'], 'Bounced')
 
-    def test_rejected_fallback_is_untested(self):
+    def test_rejected_fallback_respects_rate_limit(self):
         original = dict(email='a@acme.com', status='INFERRED', alternatives=[dict(email='ana@acme.com', status='INFERRED')])
-        with patch('smtp_checks.check', return_value=dict(status='REJECTED', detail='unknown')):
+        with patch('smtp_checks.check', side_effect=[dict(status='REJECTED', detail='unknown'), dict(status='RATE_LIMITED', detail='Wait one minute')]) as checks:
             result = attach(original)
         self.assertEqual(result['email'], 'ana@acme.com')
         self.assertEqual(result['status'], 'INFERRED')
-        self.assertEqual(result['mailbox_verification'], 'Untested fallback')
+        self.assertEqual(result['mailbox_verification'], 'RATE_LIMITED')
+        self.assertEqual(checks.call_count, 2)
         self.assertEqual(result['alternatives'][0]['smtp']['status'], 'REJECTED')
         self.assertEqual(original['email'], 'a@acme.com')
 
@@ -76,6 +77,7 @@ class ReviewFixTests(unittest.TestCase):
                           candidates=[dict(email=e, status=PUBLIC, source='https://acme.com/team', evidence='named bio') for e in ['ana@acme.com', 'ana.mora@acme.com']])
             with patch('discover.search', return_value=result):
                 out = discover_evidence('https://linkedin.com/in/ana-mora', 'Acme', 'Ana Mora', path=Path(tmp)/'db')
-            self.assertEqual(out['email'], 'ana@acme.com')
+            self.assertIsNone(out['email'])
             self.assertTrue(out['review_required'])
-            self.assertEqual(len(out['alternatives']), 1)
+            self.assertEqual(len(out['alternatives']), 2)
+

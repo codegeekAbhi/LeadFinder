@@ -30,7 +30,7 @@ class NextImprovementTests(unittest.TestCase):
         self.kw = dict(path=self.path, dns_check=lambda _: (True, True, 'MX'))
 
     def test_middle_is_not_standalone_surname(self):
-        self.assertEqual(variants('Ana Maria Mora', 'first.last'), ['ana.mora', 'ana.mariamora'])
+        self.assertEqual(variants('Ana Maria Mora', 'first.last'), ['ana.mora', 'ana.mariamora', 'ana.maria-mora'])
         self.assertEqual(variants('Ana Maria Mora', 'first.m.last'), ['ana.m.mora'])
 
     def test_explicit_employer_overrides_conflicting_jsonld(self):
@@ -105,3 +105,4 @@ class NextImprovementTests(unittest.TestCase):
         self.assertEqual(result['alternatives'][0]['delivery_risk'], 'catch_all')
         self.assertTrue(result['review_required'])
         self.assertNotIn('smtp', result)
+

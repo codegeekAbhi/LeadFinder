@@ -225,9 +225,11 @@ def check(email, sender="", path=None):
     return result
 
 
-def attach(result, sender="", path=None):
+def attach(result, sender="", path=None, max_checks=2):
     """Annotate one best candidate without changing identity evidence."""
     if not result.get("email") or result["status"] in {"INVALID", "NOT_FOUND"}:
+        return result
+    if max_checks < 1:
         return result
     details = check(result["email"], sender, path)
     result = dict(result, smtp=details, mailbox_verification=details["status"],
@@ -235,8 +237,12 @@ def attach(result, sender="", path=None):
     risk = {"CATCH_ALL": "catch_all", "INCONCLUSIVE": "inconclusive",
             "ACCEPTED": "accepted", "REJECTED": "rejected"}.get(details["status"], "not_checked")
     result.update(delivery_risk=risk, risky=risk != "accepted")
+    if risk == "accepted" and "smtp_delivery" in result.get("review_reasons", []):
+        result["review_reasons"] = [r for r in result["review_reasons"] if r != "smtp_delivery"]
+        result["review_required"] = bool(result["review_reasons"])
     if risk in {"catch_all", "inconclusive"}:
         result["review_required"] = True
+        result["review_reasons"] = sorted(set(result.get("review_reasons", []) + ["smtp_delivery"]))
         order = {"VERIFIED": 0, "PUBLICLY_DOCUMENTED": 1, "INFERRED": 2}
         alternatives = list(result.get("alternatives", []))
         stronger = [x for x in alternatives if x.get("email") != result["email"]
@@ -271,4 +277,10 @@ def attach(result, sender="", path=None):
         else:
             result.update(email=None, status="INVALID", message="SMTP server rejected this recipient")
         result["alternatives"] = alternatives + [rejected]
+        if best and max_checks > 1:
+            # check() applies the same cache and shared domain limits. A rate
+            # limit remains explicit; never bypass it to probe the fallback.
+            result["review_reasons"] = result.get("review_reasons", []) + ["smtp_delivery"]
+            return attach(result, sender, path, max_checks=max_checks - 1)
     return result
+

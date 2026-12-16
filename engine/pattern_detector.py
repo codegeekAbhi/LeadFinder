@@ -8,6 +8,8 @@ PATTERNS = {
     "f.last": "{initial}.{last}", "first-last": "{first}-{last}",
     "f_last": "{initial}_{last}", "fm.last": "{initial}{middle_initial}.{last}",
     "first.m.last": "{first}.{middle_initial}.{last}",
+    "f.l": "{initial}.{last_initial}", "fl": "{initial}{last_initial}",
+    "firstl": "{first}{last_initial}",
 }
 
 
@@ -39,6 +41,11 @@ def variants(name, pattern):
     surnames = [parts[-1]]
     if len(parts) > 2:
         surnames.append("".join(parts[1:]))
+    if pattern in {"first.last", "firstlast"}:
+        if '-' in parts[-1]:
+            surnames.append(parts[-1])
+        if len(parts) > 2:
+            surnames.append("-".join(parts[1:]))
     if pattern in {"fm.last", "first.m.last"}:
         surnames = [parts[-1]]
     output = []
@@ -47,6 +54,10 @@ def variants(name, pattern):
         if first and last:
             output.append(PATTERNS[pattern].format(first=first, last=last,
                           initial=first[0], last_initial=last[0], middle_initial=middle[:1]))
+            if pattern in {"first.last", "firstlast"} and '-' in surname:
+                hyphenated = re.sub(r"[^a-z0-9-]", "", surname)
+                output.append(PATTERNS[pattern].format(first=first, last=hyphenated,
+                              initial=first[0], last_initial=last[0], middle_initial=middle[:1]))
     return list(dict.fromkeys(output))
 
 
@@ -65,3 +76,4 @@ def detect(examples, domain):
         sources = len({s for _, _, s in support if s.startswith(("https://", "http://"))})
         return (people >= 2 and sources >= 2, people, sources)
     return sorted(observed.items(), key=weight, reverse=True)
+

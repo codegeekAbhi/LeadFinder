@@ -100,12 +100,33 @@ def text_context(soup, name, company):
     return ""
 
 
+def company_mention(value, company):
+    key = company_key(company)
+    text = company_key(value)
+    return bool(key and re.search(r"(?<!\w)" + re.escape(key) + r"(?!\w)", text))
+
+
+def site_matches_company(soup, company):
+    title = soup.title.get_text(" ", strip=True) if soup.title else ""
+    if any(company_key(part) == company_key(company) for part in re.split(r"\s+[|–—-]\s+", title)):
+        return True
+    for tag in soup.select('meta[property="og:site_name"], meta[property="og:title"]'):
+        if company_key(tag.get('content', '')) == company_key(company):
+            return True
+    # A description can corroborate a branded title, not turn a generic directory
+    # mentioning a company into its official website.
+    branded = title.casefold().startswith(company.strip().casefold() + ':')
+    return branded and any(company_mention(tag.get('content', ''), company)
+                           for tag in soup.select('meta[name="description"], meta[property="og:description"]'))
+
+
 def official_site_candidates(results, company):
-    """Require company-name evidence and a root URL; never guess a domain."""
+    """Admit root/locale pages with a brand title or explicit official-site claim."""
     candidates = {}
     for title, url, snippet in results:
         u = urlsplit(url)
-        if u.scheme != "https" or u.path.strip("/") or u.query or u.fragment:
+        if (u.scheme != "https" or u.query or u.fragment
+                or not re.fullmatch(r"/(?:[a-z]{2}(?:[-_][a-z]{2})?/?)?", u.path or '/', re.I)):
             continue
         try:
             host = domain(url)
@@ -113,10 +134,9 @@ def official_site_candidates(results, company):
             continue
         if host in {"linkedin.com", "facebook.com", "crunchbase.com", "wikipedia.org", "rocketreach.co"}:
             continue
-        # Require an exact company name in a title segment, not a directory
-        # snippet merely mentioning the employer.
         segments = re.split(r"\s+[|–—-]\s+", title)
-        if not any(company_key(part) == company_key(company) for part in segments):
-            continue
-        candidates[host] = url
+        branded = any(company_key(part) == company_key(company) for part in segments)
+        official_claim = company_mention(snippet, company) and re.search(r"\bofficial (?:website|site|homepage)\b", snippet, re.I)
+        if branded or official_claim:
+            candidates[host] = url
     return list(candidates.values())

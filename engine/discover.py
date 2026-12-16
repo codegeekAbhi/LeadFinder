@@ -9,6 +9,7 @@ from mail_checks import routing
 from evidence import current
 from database import connect
 from config import TTL
+from selection import choose_primary
 
 
 def discover(profile, company, name="", website="", sources=(), smtp=False, smtp_sender="", **options):
@@ -19,7 +20,7 @@ def discover(profile, company, name="", website="", sources=(), smtp=False, smtp
     return result
 
 
-def discover_evidence(profile, company, name="", website="", sources=(), **options):
+def discover_evidence(profile, company, name="", website="", sources=(), employer_override=None, **options):
     profile = linkedin(profile)
     if not company.strip():
         raise ValueError("Current company is required.")
@@ -50,8 +51,12 @@ def discover_evidence(profile, company, name="", website="", sources=(), **optio
                   sources=result["sources"], errors=result["errors"],
                   cache_hit=result.get("cache", False), routing=result["routing"])
     if any(error.startswith("Employer conflict:") for error in result["errors"]):
-        output["review_required"] = True
-        output["message"] = "Public employer evidence conflicts with the requested company; review before using an address."
+        override = bool(company and (website or options.get("email_domain"))) if employer_override is None else employer_override
+        output["employer_conflict"] = True
+        output["warnings"] = ["Public employer evidence conflicts with the requested company."]
+        if not override:
+            output.update(review_required=True, review_reasons=["employer_conflict"], identity_review_required=True)
+        output["message"] = "Continuing for the explicitly requested employer and domain." if override else "Public employer evidence conflicts with the requested company; review before using an address."
     if result["status"] == INVALID:
         output["status"] = "INVALID"
         return output
@@ -78,13 +83,15 @@ def discover_evidence(profile, company, name="", website="", sources=(), **optio
                   delivery_status="Domain routing checked. Mailbox acceptance untested")
     published = [x for x in output["alternatives"]
                  if x["status"] in {"VERIFIED", "PUBLICLY_DOCUMENTED"}]
+    best = choose_primary(published, result["domain"])
     if len(published) > 1:
-        output["message"] = "Multiple published addresses found; review the selected address and alternatives."
-        output["review_required"] = True
-        published.sort(key=lambda x: (x["status"] != "VERIFIED",
-                                      x["email"].rsplit("@", 1)[-1] != result["domain"]))
-    best = published[0] if published else None
-    best = best or next((x for x in output["alternatives"] if x["status"] == "INFERRED"), None)
+        if best:
+            output["message"] = "Selected the uniquely highest-priority supported address; additional published addresses are retained."
+        else:
+            output.update(review_required=True, identity_review_required=True)
+            output["review_reasons"] = output.get("review_reasons", []) + ["published_ambiguity"]
+            output["message"] = "Multiple equally supported addresses need review."
+    best = best or (None if published else next((x for x in output["alternatives"] if x["status"] == "INFERRED"), None))
     if best:
         output.update(status=best["status"], email=best["email"], evidence=best["evidence"],
                       source=best["source"], method=best["method"])
@@ -120,3 +127,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(json.dumps(discover(args.linkedin, args.company, args.name, args.website, args.source,
                               refresh=args.refresh, smtp=args.smtp, smtp_sender=args.smtp_sender), ensure_ascii=False))
+

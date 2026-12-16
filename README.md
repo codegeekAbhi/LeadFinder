@@ -94,6 +94,17 @@ All network behavior in automated tests uses mocks. There are no paid APIs or re
 
 The local plugin exposes find_work_emails (LinkedIn URL-first), record_work_email (explicit user/provider feedback), and check_work_email (opt-in SMTP). It uses the same evidence-only pipeline as the web API, without service URL/token setup in each chat. A new chat must load the updated plugin.
 
-The maintained installation is ~/.local/share/leadfinder/plugin, with its runtime and private contact database beside it. The local marketplace at ~/.local/share/leadfinder registers that source under leadfinder-local. Temporary test files and distribution ZIPs are not needed for local access. A plugin-managed cache is created by the host; do not edit that cache directly.
+The maintained installation is ~/.codex/leadfinder/plugin. Its runtime and private contact database remain at ~/.local/share/leadfinder. The local marketplace at ~/.codex/leadfinder registers that source under leadfinder-local. Temporary test files and distribution ZIPs are not needed for local access. A plugin-managed cache is created by the host; do not edit that cache directly.
 
 Saved user-confirmed corrections remain private and are not shipped in this repository. The command-line fallback is engine/internal_pipeline.py CONTACTS.json; --record FEEDBACK.json saves explicit feedback. Both use the persistent private database by default. Public research still requires a configured search endpoint or credible source context supplied by the calling chat.
+
+
+## Review fixes (2.3.0)
+
+The default remains supported-evidence-only. The website checkbox **Include observed-pattern candidates (unverified)**, MCP find_work_emails option include_inferred=true, and CLI --include-inferred explicitly allow an INFERRED candidate when no supported address exists. These candidates remain unverified and require recipient review; bare format guesses remain withheld. Public or confirmed results always take priority.
+
+A unique higher-priority supported address can be selected while other published addresses remain in alternatives. Tied addresses on the same current domain still need review. Explicit employer plus website/domain hints keep a stale public employer mention as a warning, rather than erasing a named address for the requested employer. Ambiguous identities are still blocked.
+
+Company aliases now share normalized pattern caches and saves. Stale employer research URLs are not silently reused. Public website discovery accepts root and locale URLs with validated title/meta company evidence. Immediate sibling headings can attribute mailto links. Pattern variants include hyphenated surname joins and initials.
+
+Optional SMTP attachment checks a promoted fallback once, at most two candidate checks total, through the existing cache and domain rate limits. A rate-limited fallback remains explicitly untested. No sending or SMTP DATA is performed. The engine, API health, plugin manifests, and MCP server use release 2.3.0; version consistency is tested. Contact data stays private.

@@ -44,8 +44,16 @@ class APITests(unittest.TestCase):
         self.assertEqual(lookup.call_args.kwargs['name'],'')
         self.assertEqual(lookup.call_args.kwargs['company'],'')
 
+    def test_inference_flag_requires_boolean(self):
+        obj=self.request(data=b'{"linkedin_url":"https://linkedin.com/in/alex/","include_inferred":"yes"}')
+        with patch('local_web.lookup_profile') as lookup:
+            obj.do_POST()
+        self.assertFalse(lookup.called)
+        self.assertEqual(obj.responses[-1][0],400)
+
     def test_health_authenticated(self):
         obj=self.request();obj.path='/api/health';obj.do_GET()
         self.assertEqual(obj.responses[-1][1]['service'],'LeadFinder')
 
 if __name__=='__main__': unittest.main()
+

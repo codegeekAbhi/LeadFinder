@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'engine'))
 from profile_lookup import lookup_profile
 from company_finder import domain
+from version import VERSION
 
 
 def handler(token, allowed_origins, db_path):
@@ -69,7 +70,7 @@ def handler(token, allowed_origins, db_path):
                 return self.reply(403, {'error': 'Host is not allowed'})
             if self.path == '/api/health':
                 if self.authorized():
-                    self.reply(200, {'service': 'LeadFinder', 'version': '2.2.0', 'profile_lookup': True, 'search_configured': bool(os.getenv('LEADFINDER_SEARCH_URL'))})
+                    self.reply(200, {'service': 'LeadFinder', 'version': VERSION, 'profile_lookup': True, 'search_configured': bool(os.getenv('LEADFINDER_SEARCH_URL'))})
             elif self.path.startswith('/api/'):
                 self.reply(404, {'error': 'Not found'})
             else:
@@ -94,13 +95,16 @@ def handler(token, allowed_origins, db_path):
                 for key in ('name', 'company', 'domain', 'website'):
                     if not isinstance(row.get(key, ''), str) or len(row.get(key, '')) > 500:
                         raise ValueError('Optional details must be text under 500 characters')
+                include_inferred = row.get('include_inferred', False)
+                if not isinstance(include_inferred, bool):
+                    raise ValueError('include_inferred must be a boolean')
                 sources = row.get('sources', [])
                 if not isinstance(sources, list) or len(sources) > 8 or any(not isinstance(s, str) or len(s) > 2000 for s in sources):
                     raise ValueError('Provide at most eight public source URLs')
                 host = domain(row['domain']) if row.get('domain') else ''
                 result = lookup_profile(row['linkedin_url'], company=row.get('company', ''), name=row.get('name', ''),
                                         email_domain=host, website=row.get('website', ''),
-                                        sources=sources, path=db_path)
+                                        sources=sources, path=db_path, include_inferred=include_inferred)
                 self.reply(200, result)
             except (ValueError, TypeError, UnicodeError) as exc:
                 self.reply(400, {'error': str(exc)})
@@ -141,3 +145,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

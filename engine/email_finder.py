@@ -6,8 +6,9 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
-from company_finder import company_key, domain, identity, linkedin, structured_people, text_context, official_site_candidates
+from company_finder import company_key, domain, identity, linkedin, structured_people, text_context, official_site_candidates, site_matches_company
 from config import TTL
+from version import VERSION
 from database import connect
 from evidence import BLOCKED, current, valid_work_email
 from known_examples import COMPANIES, EMPLOYER_SCOPED_PROFILES, PROFILES, SENT_PATTERNS
@@ -23,7 +24,7 @@ WEAK = "Weak pattern inference"
 GUESS = "Unverified guess"
 MISSING = "Not found"
 INVALID = "Invalid"
-PIPELINE_VERSION = "2.1.3"
+PIPELINE_VERSION = VERSION
 
 
 def fresh(stamp, days):
@@ -46,7 +47,21 @@ def addresses(soup):
         emails = {match.lower() for match in EMAIL.findall(" ".join([visible] + hrefs))}
         if len(emails) == 1:
             blocks.append((emails.pop(), visible))
-    return blocks
+    # Inspect a mail link's immediate preceding heading when the markup has
+    # no shared card container. Do not scan arbitrary preceding page text.
+    for link in soup.find_all("a", href=re.compile("^mailto:", re.I)):
+        address = unquote(link.get("href", "").split("?", 1)[0])[7:].lower()
+        if not syntax(address):
+            continue
+        scope = link.parent
+        if scope.name in {"body", "html", "[document]"}:
+            scope = link
+        previous = scope.find_previous_sibling()
+        if previous and previous.name in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            visible = previous.get_text(" ", strip=True) + " " + scope.get_text(" ", strip=True)
+            if len(visible) <= 4000:
+                blocks.append((address, visible))
+    return list(dict.fromkeys(blocks))
 
 
 def examples_from_people(people, source, host, company):
@@ -104,8 +119,8 @@ def search(name, profile, company="", website="", email_domain="", sources=(),
             return apply_feedback(dict(saved, cache=True), db)
         if previous and (not company or company_key(company) == company_key(saved["company"])):
             employment_fresh = fresh(previous["updated_at"], TTL["employment"])
-            sources = sources or saved.get("research_urls", [])
-            if employment_fresh or confirmed:
+            if employment_fresh:
+                sources = sources or saved.get("research_urls", [])
                 company = company or saved["company"]
                 website = website or saved["website"]
             if company and not email_domain and not refresh and fresh(saved["checked"], TTL["company"]):
@@ -261,7 +276,7 @@ def search(name, profile, company="", website="", email_domain="", sources=(),
                     # Validate the result on the actual page; ambiguous roots
                     # remain unresolved rather than selecting the first hit.
                     page_title = page.title.get_text(" ", strip=True) if page.title else ""
-                    if official_site_candidates([(page_title, "https://" + domain(source), "")], company):
+                    if site_matches_company(page, company):
                         validated[domain(source)] = (source, page)
                 except (OSError, ValueError, LookupError) as exc:
                     errors.append(f"Company website lookup: {exc}")
@@ -313,9 +328,9 @@ def search(name, profile, company="", website="", email_domain="", sources=(),
                 examples.append((name, address, source))
     with connect(path) as db:
         if not company_row or company_row["email_domain"] != email_domain:
-            company_row = db.execute(
-                "SELECT * FROM companies WHERE company_name=? COLLATE NOCASE AND email_domain=?",
-                (company, email_domain)).fetchone()
+            matches = [row for row in db.execute("SELECT * FROM companies WHERE email_domain=? ORDER BY updated_at DESC, id", (email_domain,))
+                       if company_key(row["company_name"]) == company_key(company)]
+            company_row = matches[0] if matches else None
         if company_row:
             company = company_row["company_name"]
             result["company"] = company
@@ -422,6 +437,10 @@ def log(db, contact_id, result, cached):
 
 def save(result, patterns, path):
     with connect(path) as db:
+        existing = [row for row in db.execute("SELECT * FROM companies WHERE email_domain=? ORDER BY updated_at DESC, id", (result["domain"],))
+                    if company_key(row["company_name"]) == company_key(result["company"])]
+        if existing:
+            result["company"] = existing[0]["company_name"]
         db.execute("""INSERT INTO companies(company_name,website,email_domain) VALUES (?,?,?)
                    ON CONFLICT(company_name,email_domain) DO UPDATE SET website=excluded.website,
                    updated_at=CURRENT_TIMESTAMP""",
@@ -450,3 +469,4 @@ def save(result, patterns, path):
                        (cid, item["email"], item["status"], item["source"], item["evidence"],
                         True, result["domain_valid"], result["mx_valid"]))
         log(db, cid, result, False)
+

@@ -28,7 +28,7 @@ class MCPProtocolTests(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stderr)
             replies = [json.loads(line) for line in process.stdout.splitlines()]
             self.assertEqual(len(replies), 4)
-            self.assertEqual(replies[0]['result']['serverInfo']['version'], '2.2.1')
+            self.assertEqual(replies[0]['result']['serverInfo']['version'], '2.3.0')
             self.assertEqual({tool['name'] for tool in replies[1]['result']['tools']},
                              {'find_work_emails', 'record_work_email', 'check_work_email'})
             self.assertEqual(json.loads(replies[2]['result']['content'][0]['text'])['status'], 'SAVED')

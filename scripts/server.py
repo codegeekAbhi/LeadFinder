@@ -8,6 +8,7 @@ ROOT = Path(os.getenv("LEADFINDER_ROOT", str(Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from internal_pipeline import find_contacts, record_contact
 from smtp_checks import check
+from version import VERSION
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
 
@@ -18,10 +19,10 @@ CONTACT = {"type": "object", "properties": {
     "additionalProperties": False}
 TOOLS = [
     {"name": "find_work_emails",
-     "description": "Find supported work emails from LinkedIn profile URLs. Name/company/website are optional hints. Withholds pattern guesses and returns missing evidence explicitly. Supports up to 40 contacts.",
+     "description": "Find supported work emails from LinkedIn profile URLs. Name/company/website are optional hints. Withholds unsupported guesses. include_inferred=true explicitly opts into unverified observed-pattern candidates. Returns missing evidence explicitly. Supports up to 40 contacts.",
      "inputSchema": {"type": "object", "required": ["contacts"], "properties": {
          "contacts": {"type": "array", "items": CONTACT, "minItems": 1, "maxItems": 40},
-         "refresh": {"type": "boolean"}}, "additionalProperties": False},
+         "refresh": {"type": "boolean"}, "include_inferred": {"type": "boolean", "default": False}}, "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True}},
     {"name": "check_work_email",
      "description": "Optional SMTP envelope check for one work address. Contacts its MX and tests a random recipient for catch-all detection. Returns server acceptance separately from person ownership. Requires a sender controlled by the user.",
@@ -50,7 +51,7 @@ def dispatch(request):
         if version not in {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}:
             version = "2024-11-05"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "leadfinder", "version": "2.2.1"},
+                "serverInfo": {"name": "leadfinder", "version": VERSION},
                 "instructions": "Find work emails from LinkedIn URLs with evidence. Return confirmed or named public addresses; withhold pattern guesses. Ask for missing context only after available research. Record explicit user corrections using record_work_email. Never send outreach messages."}
     if method == "ping":
         return {}
@@ -65,7 +66,7 @@ def dispatch(request):
         validate(arguments, tool["inputSchema"])
         try:
             if tool["name"] == "find_work_emails":
-                result = find_contacts(arguments["contacts"], refresh=arguments.get("refresh", False))
+                result = find_contacts(arguments["contacts"], refresh=arguments.get("refresh", False), include_inferred=arguments.get("include_inferred", False))
             elif tool["name"] == "record_work_email":
                 result = record_contact(arguments)
             else:

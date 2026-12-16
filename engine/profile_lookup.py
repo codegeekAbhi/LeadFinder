@@ -1,7 +1,8 @@
 """LinkedIn URL-first discovery with evidence-only email results.
 
-No restricted LinkedIn fetches, slug-to-name guesses, or pattern addresses are
-returned as found emails. Public search needs an operator-configured endpoint.
+No restricted LinkedIn fetches or slug-to-name guesses. Supported addresses are
+returned by default; observed patterns require explicit include_inferred opt-in
+and remain unverified. Public search needs an operator-configured endpoint.
 """
 import json
 import os
@@ -17,6 +18,7 @@ from email_finder import fresh
 from evidence import BLOCKED, valid_work_email
 from pattern_detector import name_parts
 from search_providers import PublicWeb, search_public
+from selection import choose_primary
 
 SUPPORTED = {'VERIFIED', 'PUBLICLY_DOCUMENTED'}
 
@@ -43,21 +45,21 @@ def indexed_context(results, profile):
         if len(parts) != 2 or len(name_parts(parts[0])) < 2:
             continue
         name, headline = parts[0].strip(), parts[1].strip()
-        company = ''
-        # A role at an employer is an indexed claim, not current-employment proof.
-        match = re.search(r'(?:\bat\b|@)\s+([^|•]+)', headline, re.I)
-        if match and not re.search(r'\b(former|previous|previously|ex)\b', headline[:match.start()], re.I):
-            company = re.split(r'\s+[-–—]\s+', match[1], maxsplit=1)[0].strip(' .')
-        elif (not re.search(r'[|•@]', headline) and not re.search(
-                r'\b(manager|director|engineer|founder|president|officer|consultant|leader|seeking|student|former|previously|at)\b', headline, re.I)):
-            # Some exact-profile results use "Name - Company | LinkedIn".
-            company = headline
-        if company and len(company) <= 150:
-            contexts.append(dict(name=name, company=company, website='', source=url,
+        if re.search(r"\b(former|previous|previously|ex)\b", headline, re.I):
+            continue
+        roles = r"\b(role|manager|director|engineer|founder|president|officer|consultant|leader|seeking|student|head|chief|counsel|specialist|advisor|executive|developer|staff|scientist|ceo|cto|cfo|vp)\b"
+        employers = []
+        for segment in re.split(r"\s*[|•]\s*", headline):
+            match = re.search(r"(?:\bat\b|@)\s+(.+)", segment, re.I)
+            if match:
+                value = re.split(r"\s+[-–—]\s+", match[1], maxsplit=1)[0].strip(' .')
+                employers.append(value)
+            elif segment and not re.search(roles, segment, re.I) and segment.casefold() not in {'remote','united states','united kingdom','linkedin'}:
+                employers.append(segment.strip())
+        employers = list(dict.fromkeys(value for value in employers if 0 < len(value) <= 150))
+        for employer in employers or ['']:
+            contexts.append(dict(name=name, company=employer, website='', source=url,
                                  evidence='Exact-profile public search title; employment may be outdated'))
-        elif not re.search(r'\b(former|previously|previous|ex)\b', headline, re.I):
-            contexts.append(dict(name=name, company='', website='', source=url,
-                                 evidence='Name from exact-profile public search title'))
     return contexts
 
 
@@ -125,50 +127,73 @@ def consensus(contexts, name='', company=''):
     return name, company, site, len(names) > 1 or len(companies) > 1
 
 
-def evidence_only(result):
-    """Separate observed identity evidence from pattern/SMTP suggestions."""
+def evidence_only(result, include_inferred=False):
+    """Return supported evidence by default; observed patterns require opt-in."""
     output = dict(result)
-    supported, withheld = [], 0
-    candidates = ([{k: result.get(k, '') for k in ('email', 'status', 'source', 'evidence', 'method')}]
+    supported, inferred, withheld = [], [], 0
+    candidates = ([{k: result.get(k, '') for k in ('email', 'status', 'source', 'evidence', 'method', 'smtp')}]
                   if result.get('email') else []) + list(result.get('alternatives', []))
     seen = set()
     for item in candidates:
         address = item.get('email')
-        if not isinstance(address, str) or address in seen:
+        if not isinstance(address, str) or address.lower() in seen:
             continue
-        seen.add(address)
-        if (item.get('status') in SUPPORTED and valid_work_email(address)
-                and (item.get('status') != 'PUBLICLY_DOCUMENTED' or
-                     urlsplit(item.get('source', '')).scheme in {'https', 'http'})):
+        seen.add(address.lower())
+        if not isinstance(item.get('smtp'), dict):
+            item = dict(item)
+            item.pop('smtp', None)
+        if not valid_work_email(address) or item.get('smtp', {}).get('status') == 'REJECTED':
+            withheld += 1
+        elif item.get('status') in SUPPORTED and (item['status'] != 'PUBLICLY_DOCUMENTED' or urlsplit(item.get('source', '')).scheme in {'https', 'http'}):
             supported.append(dict(item))
+        elif include_inferred and item.get('status') == 'INFERRED':
+            inferred.append(dict(item))
         else:
             withheld += 1
-    output.update(alternatives=[], documented_addresses=[], withheld_candidates=withheld)
+    output.update(alternatives=[], documented_addresses=[], withheld_candidates=withheld,
+                  inference_enabled=include_inferred)
     if result.get('status') == 'INVALID':
         output.update(email=None, source='', evidence='', method='')
         return output
-    if supported and not result.get('review_required') and result.get('status') != 'INVALID':
-        supported.sort(key=lambda item: item['status'] != 'VERIFIED')
-        if len(supported) == 1:
-            selected = supported[0]
-            for field in ('email', 'status', 'source', 'evidence', 'method'):
-                output[field] = selected.get(field, '')
-            return output
+    reasons = set(result.get('review_reasons', []))
+    identity_blocked = (bool(reasons & {'employer_conflict', 'identity_conflict'})
+                        or (result.get('review_required') and not reasons)
+                        or (result.get('identity_review_required') and reasons != {'published_ambiguity'}))
+    selected = choose_primary(supported, result.get('domain', ''))
+    if not supported and inferred and not identity_blocked:
+        # Pattern ranking is supplied by the discovery pipeline. This remains
+        # explicitly INFERRED and never becomes confirmation after acceptance.
+        selected = inferred[0]
+    if selected and not identity_blocked:
+        for field in ('email', 'status', 'source', 'evidence', 'method'):
+            output[field] = selected.get(field, '')
+        output['alternatives'] = [item for item in supported + inferred if item['email'] != selected['email']]
+        output['identity_review_required'] = False
+        reasons.discard('published_ambiguity')
+        if selected['status'] == 'INFERRED':
+            reasons.add('inferred_candidate')
+            output.update(risky=True, delivery_risk=result.get('delivery_risk', 'not_checked'),
+                          message='Unverified candidate inferred from an observed company pattern; recipient review required.')
+        output.update(review_reasons=sorted(reasons), review_required=bool(reasons))
+        return output
     for field in ('email', 'source', 'evidence', 'method'):
         output[field] = None if field == 'email' else ''
-    if supported:
-        output.update(status='NEEDS_REVIEW', review_required=True, documented_addresses=supported,
+    if supported or identity_blocked:
+        output.update(status='NEEDS_REVIEW', review_required=True, identity_review_required=True,
+                      documented_addresses=supported,
                       message='Public addresses or employer evidence need review before choosing an email.')
-    elif result.get('status') != 'INVALID':
-        output.update(status='NOT_FOUND',
-                      message='No confirmed or named publicly documented work email was found. Pattern guesses have been withheld.')
+    else:
+        output.update(status='NOT_FOUND', message='No confirmed or named publicly documented work email was found. Unsupported guesses have been withheld.')
     return output
 
 
 def lookup_profile(profile, name='', company='', website='', email_domain='', sources=(),
-                   path=None, endpoint=None, provider=None, search_fn=None, **options):
+                   path=None, endpoint=None, provider=None, search_fn=None, include_inferred=False, **options):
+    if not isinstance(include_inferred, bool):
+        raise ValueError('include_inferred must be a boolean.')
     profile = linkedin(profile)
     name, company = name.strip(), company.strip()
+    explicit_override = bool(company and (website or email_domain))
     if name and len(name_parts(name)) < 2:
         raise ValueError('When supplied, the name must include first and last name.')
     email_domain = domain(email_domain) if email_domain else ''
@@ -219,15 +244,16 @@ def lookup_profile(profile, name='', company='', website='', email_domain='', so
         return result
     result = discover(profile, resolved_company, resolved_name, website=website or resolved_site,
                       sources=research_sources, path=path, provider=provider,
-                      email_domain=email_domain, **options)
+                      email_domain=email_domain, employer_override=explicit_override, **options)
     result.setdefault('errors', []).extend(errors)
     result.update(identity_evidence=contexts, search_configured=bool(endpoint), missing_fields=[])
     if not result.get('domain') and not result.get('email'):
         result.update(status='NEEDS_DETAILS', missing_fields=['website'],
                       message='Name and employer were resolved, but the company website could not be established. Add the website to continue.')
         return result
-    result = evidence_only(result)
+    result = evidence_only(result, include_inferred=include_inferred)
     if conflict:
         result.update(email=None, status='NEEDS_REVIEW', review_required=True,
                       message='Conflicting public and local identity evidence needs review.')
     return result
+
