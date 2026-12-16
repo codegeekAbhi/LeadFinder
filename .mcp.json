@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "leadfinder": {
+      "command": "/bin/sh",
+      "args": [
+        "${CODEX_PLUGIN_ROOT}/scripts/run.sh"
+      ]
+    }
+  }
+}

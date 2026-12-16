@@ -1,0 +1,28 @@
+{
+  "name": "leadfinder",
+  "version": "2.1.1",
+  "description": "Find work emails using local evidence, public sources and optional bounded SMTP checks. Runs on this Mac and reuses the existing LeadFinder database.",
+  "author": {
+    "name": "LeadFinder"
+  },
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "LeadFinder",
+        "shortDescription": "Find professional work emails",
+        "longDescription": "Find professional work emails using local evidence and public sources. Includes optional SMTP checks. Runs locally with its own database.",
+        "developerName": "LeadFinder",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "defaultPrompt": [
+          "Find a work email from a LinkedIn profile.",
+          "Research these work contacts with LeadFinder."
+        ]
+      }
+    }
+  }
+}

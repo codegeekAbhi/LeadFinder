@@ -1,0 +1,6 @@
+interface:
+  display_name: "LeadFinder"
+  short_description: "Find professional work emails"
+  default_prompt: "Use LeadFinder to find an evidence-supported work email for this contact."
+policy:
+  allow_implicit_invocation: true

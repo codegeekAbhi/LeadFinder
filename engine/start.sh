@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/streamlit ]; then
+  python3 -m venv .venv
+  .venv/bin/python -m pip install -r requirements.txt
+fi
+exec .venv/bin/streamlit run app.py --server.address 127.0.0.1 --server.port "${LEADFINDER_PORT:-8502}" --server.headless true --browser.gatherUsageStats false
