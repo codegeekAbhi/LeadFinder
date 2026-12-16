@@ -1,5 +1,7 @@
 # LeadFinder
 
+**Use the tool:** [https://codegeekAbhi.github.io/LeadFinder/](https://codegeekAbhi.github.io/LeadFinder/)
+
 A free work-email research app with a GitHub Pages interface, a local Python research engine, and a reusable local MCP plugin. All generated addresses retain explicit evidence and delivery labels. No messages are sent.
 
 ## Publish the website on GitHub Pages
