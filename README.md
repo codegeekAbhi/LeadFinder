@@ -87,3 +87,13 @@ node --test tests/core.test.mjs
 ```
 
 All network behavior in automated tests uses mocks. There are no paid APIs or required subscriptions. Initial setup downloads open-source dependencies. Public sources may block automated access, and commercial-database coverage is not provided.
+
+
+
+## Local chats and saved corrections (2.2.1)
+
+The local plugin exposes find_work_emails (LinkedIn URL-first), record_work_email (explicit user/provider feedback), and check_work_email (opt-in SMTP). It uses the same evidence-only pipeline as the web API, without service URL/token setup in each chat. A new chat must load the updated plugin.
+
+The maintained installation is ~/.local/share/leadfinder/plugin, with its runtime and private contact database beside it. The local marketplace at ~/.local/share/leadfinder registers that source under leadfinder-local. Temporary test files and distribution ZIPs are not needed for local access. A plugin-managed cache is created by the host; do not edit that cache directly.
+
+Saved user-confirmed corrections remain private and are not shipped in this repository. The command-line fallback is engine/internal_pipeline.py CONTACTS.json; --record FEEDBACK.json saves explicit feedback. Both use the persistent private database by default. Public research still requires a configured search endpoint or credible source context supplied by the calling chat.

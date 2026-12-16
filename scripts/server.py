@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(os.getenv("LEADFINDER_ROOT", str(Path(__file__).resolve().parents[1] / "engine")))
 sys.path.insert(0, str(ROOT))
-from batch import enrich_batch
+from internal_pipeline import find_contacts, record_contact
 from smtp_checks import check
 from jsonschema import validate
 from jsonschema.exceptions import ValidationError
@@ -18,7 +18,7 @@ CONTACT = {"type": "object", "properties": {
     "additionalProperties": False}
 TOOLS = [
     {"name": "find_work_emails",
-     "description": "Match and research up to 40 professional contacts using local evidence and public sources. Returns confidence and evidence. Saves lookup results locally.",
+     "description": "Find supported work emails from LinkedIn profile URLs. Name/company/website are optional hints. Withholds pattern guesses and returns missing evidence explicitly. Supports up to 40 contacts.",
      "inputSchema": {"type": "object", "required": ["contacts"], "properties": {
          "contacts": {"type": "array", "items": CONTACT, "minItems": 1, "maxItems": 40},
          "refresh": {"type": "boolean"}}, "additionalProperties": False},
@@ -31,6 +31,18 @@ TOOLS = [
 ]
 
 
+TOOLS.append({
+    "name": "record_work_email",
+    "description": "Save explicit user-supplied confirmation or provider feedback for one profile and employer in the private local database. Never record a pattern guess as confirmed. No email is sent.",
+    "inputSchema": {"type": "object", "required": ["linkedin_url", "company", "email", "status", "source"],
+      "properties": {"linkedin_url": {"type": "string"}, "full_name": {"type": "string"},
+        "company": {"type": "string"}, "email": {"type": "string"}, "source": {"type": "string"},
+        "status": {"enum": ["Provider supplied", "Previously confirmed", "Wrong person", "Bounced", "Previous employer"]}},
+      "additionalProperties": False},
+    "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}
+})
+
+
 def dispatch(request):
     method = request.get("method")
     if method == "initialize":
@@ -38,8 +50,8 @@ def dispatch(request):
         if version not in {"2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"}:
             version = "2024-11-05"
         return {"protocolVersion": version, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "leadfinder", "version": "2.1.0"},
-                "instructions": "Find professional emails with evidence. Inferred candidates require review. SMTP acceptance does not verify person ownership. Saves local lookup results."}
+                "serverInfo": {"name": "leadfinder", "version": "2.2.1"},
+                "instructions": "Find work emails from LinkedIn URLs with evidence. Return confirmed or named public addresses; withhold pattern guesses. Ask for missing context only after available research. Record explicit user corrections using record_work_email. Never send outreach messages."}
     if method == "ping":
         return {}
     if method == "tools/list":
@@ -53,7 +65,9 @@ def dispatch(request):
         validate(arguments, tool["inputSchema"])
         try:
             if tool["name"] == "find_work_emails":
-                result = enrich_batch(arguments["contacts"], refresh=arguments.get("refresh", False))
+                result = find_contacts(arguments["contacts"], refresh=arguments.get("refresh", False))
+            elif tool["name"] == "record_work_email":
+                result = record_contact(arguments)
             else:
                 result = check(arguments["email"], arguments["sender"])
             return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}],
@@ -85,3 +99,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

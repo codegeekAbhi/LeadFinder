@@ -1,7 +1,7 @@
 {
   "name": "leadfinder",
-  "version": "2.1.1",
-  "description": "Find work emails using local evidence, public sources and optional bounded SMTP checks. Runs on this Mac and reuses the existing LeadFinder database.",
+  "version": "2.2.1",
+  "description": "Find evidence-supported work emails from LinkedIn profile URLs using the local LeadFinder engine.",
   "author": {
     "name": "LeadFinder"
   },

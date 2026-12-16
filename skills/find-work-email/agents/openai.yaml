@@ -1,6 +1,6 @@
 interface:
   display_name: "LeadFinder"
   short_description: "Find professional work emails"
-  default_prompt: "Use LeadFinder to find an evidence-supported work email for this contact."
+  default_prompt: "Use LeadFinder to research a work email from a LinkedIn profile URL, return supporting evidence, and preserve explicit corrections."
 policy:
   allow_implicit_invocation: true
