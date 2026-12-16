@@ -3,6 +3,8 @@ import argparse
 import hmac
 from http.server import SimpleHTTPRequestHandler, HTTPServer
 import json
+import os
+import webbrowser
 from pathlib import Path
 import secrets
 import sys
@@ -10,7 +12,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'engine'))
-from discover import discover
+from profile_lookup import lookup_profile
 from company_finder import domain
 
 
@@ -67,7 +69,7 @@ def handler(token, allowed_origins, db_path):
                 return self.reply(403, {'error': 'Host is not allowed'})
             if self.path == '/api/health':
                 if self.authorized():
-                    self.reply(200, {'service': 'LeadFinder', 'version': '2.1.3'})
+                    self.reply(200, {'service': 'LeadFinder', 'version': '2.2.0', 'profile_lookup': True, 'search_configured': bool(os.getenv('LEADFINDER_SEARCH_URL'))})
             elif self.path.startswith('/api/'):
                 self.reply(404, {'error': 'Not found'})
             else:
@@ -87,16 +89,18 @@ def handler(token, allowed_origins, db_path):
                 row = json.loads(self.rfile.read(length))
                 if not isinstance(row, dict):
                     raise ValueError('Expected a contact object')
-                for key in ('name', 'company', 'domain', 'linkedin_url'):
-                    if not isinstance(row.get(key), str) or not row[key].strip() or len(row[key]) > 500:
-                        raise ValueError('A full name, company, domain and LinkedIn profile are required')
+                if not isinstance(row.get('linkedin_url'), str) or not row['linkedin_url'].strip() or len(row['linkedin_url']) > 500:
+                    raise ValueError('A LinkedIn profile URL is required')
+                for key in ('name', 'company', 'domain', 'website'):
+                    if not isinstance(row.get(key, ''), str) or len(row.get(key, '')) > 500:
+                        raise ValueError('Optional details must be text under 500 characters')
                 sources = row.get('sources', [])
                 if not isinstance(sources, list) or len(sources) > 8 or any(not isinstance(s, str) or len(s) > 2000 for s in sources):
                     raise ValueError('Provide at most eight public source URLs')
-                host = domain(row['domain'])
-                result = discover(row['linkedin_url'], row['company'], row['name'],
-                                  email_domain=host, website='https://' + host,
-                                  sources=sources, path=db_path)
+                host = domain(row['domain']) if row.get('domain') else ''
+                result = lookup_profile(row['linkedin_url'], company=row.get('company', ''), name=row.get('name', ''),
+                                        email_domain=host, website=row.get('website', ''),
+                                        sources=sources, path=db_path)
                 self.reply(200, result)
             except (ValueError, TypeError, UnicodeError) as exc:
                 self.reply(400, {'error': str(exc)})
@@ -108,6 +112,7 @@ def handler(token, allowed_origins, db_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--no-open', action='store_true', help='Do not open the local interface automatically')
     parser.add_argument('--origin', action='append', default=[], help='Optional exact GitHub Pages origin, e.g. https://YOURNAME.github.io')
     args = parser.parse_args()
     origins = {f'http://127.0.0.1:{args.port}', f'http://localhost:{args.port}'}
@@ -122,6 +127,10 @@ def main():
     server = HTTPServer(('127.0.0.1', args.port), handler(token, origins, db))
     server.timeout = 120
     print(f'Open http://127.0.0.1:{args.port} then Research settings.\nAccess token: {token}', flush=True)
+    if not args.no_open:
+        # Fragment is not sent in HTTP requests. The interface immediately removes
+        # it from browser history and keeps the token only in memory.
+        webbrowser.open(f'http://127.0.0.1:{args.port}/#token={token}')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -29,11 +29,20 @@ class APITests(unittest.TestCase):
     def test_request_validation_and_no_smtp(self):
         obj=self.request(data=b'[]');obj.do_POST();self.assertEqual(obj.responses[-1][0],400)
         obj=self.request(data=b'{"name":"Alex Morgan","company":"Acme","domain":"acme.com","linkedin_url":"https://www.linkedin.com/in/alex/"}')
-        with patch('local_web.discover',return_value={'status':'NOT_FOUND','email':None}) as lookup:
+        with patch('local_web.lookup_profile',return_value={'status':'NOT_FOUND','email':None}) as lookup:
             obj.do_POST()
         self.assertEqual(obj.responses[-1][0],200)
         self.assertNotIn('smtp',lookup.call_args.kwargs)
         self.assertEqual(lookup.call_args.kwargs['email_domain'],'acme.com')
+
+    def test_url_is_the_only_required_input(self):
+        obj=self.request(data=b'{"linkedin_url":"https://www.linkedin.com/in/alex/"}')
+        with patch('local_web.lookup_profile',return_value={'status':'NEEDS_DETAILS','email':None}) as lookup:
+            obj.do_POST()
+        self.assertEqual(obj.responses[-1][0],200)
+        self.assertEqual(lookup.call_args.args,('https://www.linkedin.com/in/alex/',))
+        self.assertEqual(lookup.call_args.kwargs['name'],'')
+        self.assertEqual(lookup.call_args.kwargs['company'],'')
 
     def test_health_authenticated(self):
         obj=self.request();obj.path='/api/health';obj.do_GET()

@@ -2,7 +2,7 @@
 
 **Use the tool:** [https://codegeekAbhi.github.io/LeadFinder/](https://codegeekAbhi.github.io/LeadFinder/)
 
-A free work-email research app with a GitHub Pages interface, a local Python research engine, and a reusable local MCP plugin. All generated addresses retain explicit evidence and delivery labels. No messages are sent.
+A LinkedIn URL-first work-email research app with a GitHub Pages interface, a local Python research engine, and a reusable MCP plugin. The website returns supported email evidence or a clear miss; it does not present pattern guesses as found emails.
 
 ## Publish the website on GitHub Pages
 
@@ -10,70 +10,67 @@ A free work-email research app with a GitHub Pages interface, a local Python res
 2. Open the repository **Settings → Pages**.
 3. Under **Build and deployment**, select **Deploy from a branch**.
 4. Choose **main** and **/docs**, then **Save**.
-5. Once GitHub finishes deployment, open `https://codegeekAbhi.github.io/LeadFinder/`.
+5. Once GitHub finishes deployment, open `https://YOUR-USERNAME.github.io/LeadFinder/`.
 
 For free GitHub Pages hosting, use a public repository. GitHub documents plan availability and setup at https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site . The distribution includes no personal contacts, tokens, Gmail records, or private database. Keep those out of your public repository.
 
-## What works on GitHub Pages alone
+## Find an email from a LinkedIn URL
 
-- Single-person and bulk CSV candidate generation (up to 40 contacts).
-- Pattern inference from name/email examples you supply, scoped to the exact domain.
-- Common-format fallback guesses when no observed pattern exists.
-- Copy addresses, export CSV, and open public Google research queries.
-- Responsive dashboard without API keys, a paid plan, or a build step.
+The main form now asks for **one LinkedIn profile URL**. Bulk lookup accepts one profile URL per line, up to 40. Names, company domains, and biography URLs are no longer required up front.
 
-Browser mode uses a name plus an entered company domain. It does **not** scrape LinkedIn, run automatic Google searches, verify a mailbox, perform SMTP checks, read Gmail, or access a commercial contact database. A LinkedIn URL alone cannot reveal a hidden email. Company examples and connection tokens stay in the current tab's memory and clear on reload; lookups are not stored by this interface. Clicking a Google research link sends that query to Google.
+The connected engine tries recent local identities, public search results for the **exact** LinkedIn URL, and public structured Person data linking that same profile to its employer. It then researches the company domain and named work-email evidence. It does not derive an identity from a URL slug. Conflicting employers, ambiguous names, stale imports, and unavailable evidence remain unresolved until clarified. Optional details appear behind a collapsed section and can be requested only when needed.
 
-## Use the full local research engine for free
+### Evidence-only results
 
-GitHub Pages serves static HTML/CSS/JavaScript and cannot execute the Python engine or SMTP networking. To use public-page research, your own contact evidence, pattern detection, and DNS routing checks:
+The URL-first web API returns an email only for:
+
+- `VERIFIED`: recently recorded direct confirmation, scoped to that profile and employer.
+- `PUBLICLY_DOCUMENTED`: a named address attributed on an employer website.
+
+Inferred formats, provider-supplied guesses, and SMTP acceptance alone do **not** become found emails. They are withheld from the main result and CSV. Multiple published addresses or conflicting evidence trigger review rather than choosing an address automatically. `NOT_FOUND` means no supported email was established; `NEEDS_DETAILS` identifies only the missing context. Public evidence may be stale and recorded confirmation is not a delivery guarantee. No tool can guarantee correct ownership or delivery for every LinkedIn URL.
+
+## What the hosted website can do
+
+GitHub Pages hosts this interface. It cannot execute Python, search restricted LinkedIn pages, access a contact database, or perform SMTP checks. The website needs a running research service and actual evidence to retrieve addresses. A static page alone cannot provide Mailmeteor-like database coverage. There is no embedded paid API, bundled contact database, hidden scraper, or cloud backend in this repository.
+
+If no service is connected, the website explains the one-time setup; it does not substitute generated suggestions. Copy and CSV export work on supported research results. No messages are sent.
+
+## Run the research service for free
 
 ```sh
 sh setup.sh
 sh Start-Web.command
 ```
 
-The command prints a localhost URL and a temporary access token. Open that localhost URL, choose **Research settings**, enter the URL/token, and click **Connect engine**. Return to **Find an email** and provide a full name, current company, company domain, and LinkedIn profile URL. Add public biography/team URLs for better evidence. The local interface uses the same files as the GitHub Pages website.
+The launcher opens the local website and connects it automatically using a temporary token in the URL fragment. The interface removes the fragment immediately and retains the token in tab memory. To avoid opening the browser automatically, add `--no-open`.
 
-The default local API listens on `127.0.0.1:8765`, requires the temporary token, and accepts only the local interface's origins. The SQLite evidence store is created at `~/.local/share/leadfinder/leadfinder.db`. Each person running the package has their own store. No SMTP probing is exposed by this web API; the existing opt-in CLI/MCP tool can perform it with a sender address you control.
-
-To try connecting your hosted Pages interface to the local engine, run:
+To resolve previously unknown profiles automatically, configure an authorized SearXNG JSON endpoint before starting the service:
 
 ```sh
-sh Start-Web.command --origin https://YOUR-USERNAME.github.io
+export LEADFINDER_SEARCH_URL=https://YOUR-AUTHORIZED-SEARCH-ENDPOINT
+sh Start-Web.command
 ```
 
-Allow only your exact Pages origin, without `/LeadFinder/`. Browsers may restrict HTTPS pages from contacting localhost; local-network access policies vary. If connection is blocked, open the localhost interface instead. Keeping your Mac/service running is necessary for live research; GitHub Pages alone cannot replace it. Do not expose this loopback server directly to the internet. A hosted backend would require separate hosting, HTTPS, authentication, and usage controls; this package does not promise a free always-on hosted backend.
+An endpoint is not included, and its availability/cost depends on your provider. You may self-host SearXNG. Without a search endpoint, URL-only lookup can use recent contacts already in your own local evidence store, but cannot establish unknown profiles automatically. A missed lookup can accept optional name/company/website hints and direct public sources; adding hints does not make an inferred address confirmed.
 
-Automatic web search in the Python engine requires an authorized SearXNG JSON endpoint set in `LEADFINDER_SEARCH_URL`. Without it, use direct public source URLs and your own examples. No search endpoint, provider account, or API credential is included.
+The local service listens on `127.0.0.1:8765`, requires a temporary token, and uses `~/.local/share/leadfinder/leadfinder.db`. The web API does not expose SMTP probing. Existing opt-in CLI/MCP checks remain separate.
 
-## CSV formats
+To try the hosted website with your local service:
 
-Bulk contacts:
-
-```csv
-name,company,domain,linkedin_url
-Alex Morgan,Acme,acme.com,https://www.linkedin.com/in/alex-morgan/
+```sh
+sh Start-Web.command --origin https://codegeekAbhi.github.io
 ```
 
-Company examples (Research settings):
+Open **Research settings** in the hosted interface and enter the service URL/token once per tab. The origin excludes `/LeadFinder/`. Some browsers block HTTPS-to-localhost connections; the automatically opened localhost interface avoids this issue. Your computer and local service must stay running. A remote backend would need separate hosting, authentication, HTTPS, and usage controls; none is provisioned by this repository.
 
-```csv
-name,email
-Jamie Rivera,jamie.rivera@acme.com
+## Bulk input
+
+```text
+https://www.linkedin.com/in/person-one/
+https://www.linkedin.com/in/person-two/
 ```
 
-These examples are fictional. Supply your own reliable evidence. Browser examples are used only in browser mode; the local engine uses its own database/public evidence. The existing local dashboard supports importing name/profile/company/email evidence.
-
-## Evidence and delivery labels
-
-- `VERIFIED`: a recorded direct confirmation, not a fresh delivery guarantee.
-- `PUBLICLY_DOCUMENTED`: named employer-page evidence.
-- `INFERRED`: an observed email format; ownership is unconfirmed.
-- `UNVERIFIED_GUESS`: a common-format candidate without sufficient supporting evidence.
-- `NOT_FOUND` / `INVALID`: insufficient evidence / unsuitable address or domain.
-
-Delivery risk is separate from identity evidence. `not_checked`, `catch_all`, and `inconclusive` do not establish deliverability. SMTP `accepted` still does not identify the mailbox owner. See `ACCURACY-UPDATES.md` for engine details.
+The Python dashboard's CSV imports remain available for your own verified/provider evidence. Keep contacts, tokens, and the SQLite store outside the public repository. No private contacts are bundled.
 
 ## Existing Python dashboard and MCP plugin
 
